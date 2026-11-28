@@ -1,18 +1,4 @@
-"""Tests for changes_after. Read this file first: it shows what the code must do.
-
-ROAD MAP of this file
-    Test 1  For each event: the % change 1 and 2 months later, one row per event.
-    Test 2  The columns are named after the months: "1m", "2m".
-    Test 3  An event too close to the end has no answer yet for the long wait: blank, not 0.
-    Test 4  No events gives an empty table that still has the columns.
-
-    changes_after puts the two earlier steps together:
-        big_moves     says WHERE the events are (True/False per month),
-        change_ahead  says how much prices changed N months after each month.
-    changes_after keeps only the event months, for each N.
-
-    The real analysis uses 3, 6, 12 and 24 months. The tests use 1 and 2, so the tables stay short.
-"""
+"""Tests for changes_after. Waits of 1 and 2 months keep the expected tables short."""
 
 import pandas as pd
 import pytest

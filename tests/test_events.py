@@ -1,19 +1,8 @@
-"""Tests for big_moves. Read this file first: it shows what the code must do.
+"""Tests for big_moves.
 
-ROAD MAP of this file
-    Test 1  A big rise is marked in the FIRST month it crosses the line, not in the months after.
-    Test 2  Crossing again too soon is the same event; crossing again later is a new event.
-    Test 3  Big falls work the same way, with a minus line.
-    Test 4  The first months cannot be events: there is nothing "months before" to compare with.
-    Test 5  points=0 is refused: 0 is not a move.
-
-    The rule (agreed in step 12c):
-        A big rise is the first month where the value is at least `points` higher than
-        `months` months before, and at least `months` months after the previous big rise.
-        A big fall is the same with a minus `points`.
-
-    The real analysis uses months=12. The tests use months=2 or 3, so the tables stay short.
-    big_moves gives back True/False for each row: True means "an event starts here".
+A big rise starts in the first month at least `points` above the value `months` rows
+earlier, and at least `months` rows after the previous rise; falls mirror it. The
+tests use months=2 or 3 to keep the tables short.
 """
 
 import pandas as pd

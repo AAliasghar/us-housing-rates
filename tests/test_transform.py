@@ -1,18 +1,5 @@
-"""Tests for to_monthly. Read this file first: it shows what the code must do.
-
-ROAD MAP of this file
-    Mortgage rates come weekly, but house prices come monthly. To compare them,
-    to_monthly turns weekly rows into one row per month: the average of that month's values.
-
-    Test 1  The weeks of one month become one row, dated the 1st, with their average.
-    Test 2  Each month gets its own row, in date order, even if the input is not sorted.
-    Test 3  A blank week is skipped, not counted as 0.
-    Test 4  A month with only blank weeks stays empty, and its row is kept.
-    Test 5  Each month says how many values it was built from, so a half-finished month is visible.
-
-    The numbers are made up, and chosen so the averages are easy to work out by hand.
-    Averages are compared with pytest.approx ("equal, give or take tiny rounding"), because a computer
-    stores most decimals only almost exactly: in Python, 0.1 + 0.2 gives 0.30000000000000004.
+"""Tests for to_monthly. The numbers are chosen so the averages are easy to check;
+pytest.approx absorbs floating-point rounding.
 """
 
 import pandas as pd
@@ -29,13 +16,12 @@ def weekly(rows):
 
 
 def test_the_weeks_of_one_month_become_one_row_with_their_average():
-    # 1. Input: three weeks in October. (7.0 + 7.2 + 7.4) / 3 = 7.2
+    # Three weeks in October: (7.0 + 7.2 + 7.4) / 3 = 7.2
     table = weekly([("2026-10-01", 7.0), ("2026-10-08", 7.2), ("2026-10-15", 7.4)])
 
-    # 2. Run
     monthly = to_monthly(table)
 
-    # 3. Check: one row, dated the first day of the month, like the monthly house prices
+    # One row, dated the 1st, like the monthly house prices.
     assert monthly["date"].tolist() == [pd.Timestamp("2026-10-01")]
     assert monthly["value"].tolist() == pytest.approx([7.2])
 

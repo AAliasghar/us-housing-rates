@@ -1,19 +1,4 @@
-"""Tests for join_series. Read this file first: it shows what the code must do.
-
-ROAD MAP of this file
-    join_series puts monthly series side by side in one table, so they can be compared month
-    by month. It receives a dictionary: the name each series should get, and its table.
-    Example: {"house_prices": ..., "mortgage_rate": ...}
-
-    Test 1  Two series become one table, one column per series, matched by month.
-    Test 2  Only months that are in every table are kept.
-    Test 3  A blank value stays blank, and its month is kept.
-    Test 4  The result is in date order, even if the input is not.
-    Test 5  A table that is not monthly is refused.
-    Test 6  A table with the same month twice is refused.
-
-    The numbers are made up.
-"""
+"""Tests for join_series. The numbers are made up."""
 
 import pandas as pd
 import pytest
@@ -29,15 +14,14 @@ def monthly(rows):
 
 
 def test_two_series_become_one_table_matched_by_month():
-    # 1. Input. The mortgage table also has an observations column, like the one to_monthly returns.
+    # The mortgage table also has an observations column, as to_monthly returns.
     house_prices = monthly([("2026-01-01", 400.0), ("2026-02-01", 401.0)])
     mortgage_rate = monthly([("2026-01-01", 7.0), ("2026-02-01", 7.1)])
     mortgage_rate["observations"] = [4, 4]
 
-    # 2. Run
     joined = join_series({"house_prices": house_prices, "mortgage_rate": mortgage_rate})
 
-    # 3. Check: one row per month, and each value column is named after its series.
+    # One row per month; each value column is named after its series.
     # Extra columns like observations are left out.
     assert list(joined.columns) == ["date", "house_prices", "mortgage_rate"]
     assert joined["date"].tolist() == [pd.Timestamp("2026-01-01"), pd.Timestamp("2026-02-01")]

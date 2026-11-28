@@ -1,14 +1,4 @@
-"""Tests for save_table and load_table. Read this file first: it shows what the code must do.
-
-ROAD MAP of this file
-    Test 1  A saved table loads back exactly the same, blanks included.
-    Test 2  Missing folders are created.
-    Test 3  Dates come back as real dates, not text.
-    Test 4  The file has no row numbers: it starts with the column names.
-
-    tmp_path is a gift from pytest: a new, empty folder for each test, deleted later.
-    So the tests never touch the real data/ folder.
-"""
+"""Tests for save_table and load_table. pytest's tmp_path keeps them away from the real data/ folder."""
 
 import pandas as pd
 
@@ -33,7 +23,6 @@ def test_a_saved_table_loads_back_exactly_the_same(tmp_path):
     save_table(joined_table(), path)
     loaded = load_table(path)
 
-    # assert_frame_equal compares every column, value, blank and type, and explains any difference.
     pd.testing.assert_frame_equal(loaded, joined_table())
 
 

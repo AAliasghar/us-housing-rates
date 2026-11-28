@@ -1,19 +1,4 @@
-"""Tests for change_ahead. Read this file first: it shows what the code must do.
-
-ROAD MAP of this file
-    Test 1  One month ahead: each value compared with the next month's.
-    Test 2  Two months ahead.
-    Test 3  The last months have no future yet, so they stay blank.
-    Test 4  The input is not changed.
-    Test 5  A number of months below 1 is refused.
-
-    The question for Stage 2 is: "N months AFTER this month, how much had prices changed?"
-    So change_ahead looks FORWARD: from this month to N months later.
-
-    growth % = (later - now) / now * 100
-
-    The numbers are made up so the answers are easy: 100 -> 110 is +10 %, 110 -> 121 is +10 %.
-"""
+"""Tests for change_ahead. The numbers are chosen so the expected % changes are easy to check."""
 
 import pandas as pd
 import pytest
@@ -61,7 +46,6 @@ def test_the_input_is_not_changed():
 
     change_ahead(values, months=1)
 
-    # assert_series_equal compares every value and explains any difference.
     pd.testing.assert_series_equal(values, prices())
 
 
