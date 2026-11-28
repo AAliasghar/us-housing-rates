@@ -1,12 +1,4 @@
-"""Tests for build. Read this file first: it shows what the code must do.
-
-ROAD MAP of this file
-    Test 1  build downloads, makes monthly, joins, and saves the result to a file.
-    Test 2  build asks for exactly the two series it needs.
-
-    Like in test_fetch.py, the tests give build a fake fetch function instead of the
-    real download, so they need no internet. The numbers are made up.
-"""
+"""Tests for build, with a fake fetch so they need no internet. The numbers are made up."""
 
 import pandas as pd
 import pytest

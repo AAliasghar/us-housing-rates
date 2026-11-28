@@ -1,19 +1,12 @@
-"""Work with data files from FRED, the US Federal Reserve's data website.
+"""Download series from FRED (Federal Reserve Economic Data) and read them into tables.
 
-ROAD MAP of this file
-    read_series    Turn the text of a FRED file into a clean table.
-    fred_url       Build the web address of one FRED series.
-    download_text  Download the text at a web address.
-    fetch_series   Put them together: name of a series in, clean table out.
-
-What a FRED file looks like (this is plain text, with commas between the columns):
+A FRED CSV file has a date column and one value column; a blank value means FRED has
+no number for that date:
 
     observation_date,UNRATE
     2025-09-01,4.4
     2025-10-01,
     2025-11-01,4.5
-
-The first line holds the column names. The blank after 2025-10-01 means FRED has no number for that month.
 """
 
 import io
@@ -22,63 +15,36 @@ from datetime import date
 
 import pandas as pd
 
-# Every FRED file uses this name for its first column.
 FRED_DATE_COLUMN = "observation_date"
-
-# FRED's address for downloading one series as a CSV file. The series name goes at the end.
 FRED_CSV_ADDRESS = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
 
 
-# read_series: turn the text of a FRED file into a clean table.
-#
-#   1. Read the first line of the text, which holds the column names.
-#   2. Check that it is a FRED file. If not, stop with a clear error.
-#   3. Read all the text into a table.
-#   4. Rename the columns to "date" and "value", the same for every series.
-#   5. Turn the "date" column into real dates, and the "value" column into real numbers.
-#   6. Give the finished table back.
-#
-# It does not download anything. It only works on text that it is given, so the tests need no internet.
-#
-# "csv_text: str" means: this function receives one input, called csv_text, and it should be text.
-# "-> pd.DataFrame" means: it gives back a pandas table.
 def read_series(csv_text: str) -> pd.DataFrame:
-    # 1. Read the first line of the text, which holds the column names.
-    # Example: first_line becomes "observation_date,UNRATE"
-    # strip() removes invisible characters, such as the line ending, from both ends.
+    """Turn the text of a FRED CSV file into a table with the columns date and value.
+
+    Blank values become NaN. Raises ValueError when the text is not a FRED file (for
+    example an error page) or a value is not a number: bad data stops the run instead
+    of turning quietly into NaN.
+    """
     all_lines = csv_text.split("\n")
     first_line = all_lines[0].strip()
-
-    # Split at the comma. Example: column_names becomes ["observation_date", "UNRATE"]
     column_names = first_line.split(",")
 
-    # 2. Check that it is a FRED file. If not, stop with a clear error.
-    # Example: a web page arrives instead of data, such as an error page.
     has_two_columns = len(column_names) == 2
     first_column_is_correct = column_names[0] == FRED_DATE_COLUMN
 
     if not has_two_columns or not first_column_is_correct:
         raise ValueError("Not a FRED file. The first line was: " + first_line)
 
-    # 3. Read all the text into a table.
-    # read_csv expects a file, and io.StringIO makes our text behave like an open file.
-    # A blank value becomes empty (NaN) here, which is what we want.
     text_as_a_file = io.StringIO(csv_text)
     table = pd.read_csv(text_as_a_file)
 
-    # 4. Rename the columns to "date" and "value", the same for every series.
-    # Example: "observation_date" becomes "date", and "UNRATE" becomes "value".
     series_name = column_names[1]
     new_names = {FRED_DATE_COLUMN: "date", series_name: "value"}
     table = table.rename(columns=new_names)
 
-    # 5. Turn the "date" column into real dates, and the "value" column into real numbers.
-    # Text like "abc" in the value column raises an error here. That is what we want:
-    # bad data should stop the run, not quietly turn into an empty value.
     table["date"] = pd.to_datetime(table["date"])
     table["value"] = pd.to_numeric(table["value"])
-
-    # 6. Give the finished table back.
     return table
 
 
@@ -103,18 +69,14 @@ def fred_url(series_id: str, start: date | None = None) -> str:
     return f"{url}&cosd={start.strftime('%Y-%m-%d')}"
 
 
-# download_text: download the text at a web address.
-#
-# This is the only function in the file that uses the internet, so the tests never call it.
-# urllib comes with Python, so the project needs no new library for this.
 def download_text(url: str) -> str:
-    # 1. Ask the website, and wait at most 30 seconds. If the website answers with an error
-    # (for example 404, "not found"), urlopen raises it, so a failed download stops the run.
-    # We keep Python's standard User-Agent (the name a program gives when it asks a website).
-    # In the first real run, FRED did not answer at all when the request used this project's
-    # own name, and the download timed out after 30 seconds.
+    """Download the text at `url`. HTTP errors are raised, so a failed download stops the run.
+
+    The only function here that uses the network; tests replace it.
+    """
+    # Python's default User-Agent on purpose: with a custom one, FRED did not answer
+    # and the request timed out.
     with urllib.request.urlopen(url, timeout=30) as response:
-        # 2. The answer arrives as bytes. decode turns the bytes into text.
         return response.read().decode("utf-8")
 
 
