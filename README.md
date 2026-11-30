@@ -54,17 +54,17 @@ That gives **6 big rises** (1994-05, 1999-08, 2004-06, 2006-06, 2013-12, 2022-03
 
 Median % change in house prices after the move (run on 2026-11-19, data to 2026-08):
 
-| | 3 months | 6 months | 12 months | 24 months |
-|---|---|---|---|---|
-| After a big rise (6 events) | 1.2 | 1.9 | 4.0 | 10.1 |
-| After a big fall (11 events; 10 for 24 months) | 1.3 | 2.8 | 6.0 | 13.1 |
-| Any month, for comparison (about 400) | 1.2 | 2.4 | 5.0 | 11.1 |
+|                                                | 3 months | 6 months | 12 months | 24 months |
+| ---------------------------------------------- | -------- | -------- | --------- | --------- |
+| After a big rise (6 events)                    | 1.2      | 1.9      | 4.0       | 10.1      |
+| After a big fall (11 events; 10 for 24 months) | 1.3      | 2.8      | 6.0       | 13.1      |
+| Any month, for comparison (about 400)          | 1.2      | 2.4      | 5.0       | 11.1      |
 
 **What it shows:** house prices kept rising after big rate rises, but more slowly than usual (+4.0 % over 12 months against +5.0 % in a typical month). After big falls they rose a little faster (+6.0 %).
 
 **What it does not show:**
 
-- **Cause.** Other things move rates and prices at the same time. The two clear price drops came with the 2007-2008 housing crash (after the 2006-06 rise) and the 2009 financial crisis (after the 2009-04 fall, when rates were cut *because* of the crisis).
+- **Cause.** Other things move rates and prices at the same time. The two clear price drops came with the 2007-2008 housing crash (after the 2006-06 rise) and the 2009 financial crisis (after the 2009-04 fall, when rates were cut _because_ of the crisis).
 - **Certainty.** 6 rises and 11 falls are examples, not proof. One unusual event changes the median.
 - **Prices in dollars.** `HPIPONM226S` is an index (1991-01 = 100), so only % changes are meaningful.
 
@@ -108,6 +108,14 @@ Then load the FRED series into it. The first run downloads everything; later run
 python -m pipeline.load
 # HPIPONM226S: 429 rows changed       (first run, 2026-11-26)
 # MORTGAGE30US: 2905 rows changed
+```
+
+A normal run only rereads the last 12 months. FRED sometimes revises older values too; to catch those, download every date again. Unchanged rows are skipped, so it is safe to run at any time:
+
+```bash
+python -m pipeline.load --full-refresh
+# HPIPONM226S: 0 rows changed          (2026-11-30: nothing revised since the last load)
+# MORTGAGE30US: 0 rows changed
 ```
 
 ## Project structure
