@@ -99,12 +99,13 @@ def test_an_empty_download_changes_nothing(raw):
 
 
 def recording_fetch(tables):
-    """A fake fetch_series that returns prepared tables and records each call."""
+    """A fake fetch_series that records each call and, like FRED, returns only dates from `start` on."""
     calls = []
 
     def fetch(series_id, start=None):
         calls.append((series_id, start))
-        return tables[series_id]
+        rows = tables[series_id]
+        return rows if start is None else rows[rows["date"] >= pd.Timestamp(start)]
 
     return fetch, calls
 
@@ -131,3 +132,32 @@ def test_load_all_loads_every_series_and_reports_the_changes(raw):
     })
 
     assert load_all(raw, series_ids=["A", "B"], fetch=fetch) == {"A": 1, "B": 2}
+
+
+def test_a_full_refresh_downloads_everything_again(raw):
+    fetch, calls = recording_fetch({"TEST": table([("2026-10-01", 1.0), ("2026-11-01", 2.0)])})
+    load_series(raw, "TEST", fetch=fetch)
+
+    assert load_series(raw, "TEST", fetch=fetch, full_refresh=True) == 0
+    assert calls[1] == ("TEST", None)
+
+
+def test_only_a_full_refresh_fixes_a_revision_older_than_the_lookback(raw):
+    first = {"TEST": table([("2020-01-01", 1.0), ("2026-11-01", 2.0)])}
+    revised = {"TEST": table([("2020-01-01", 1.5), ("2026-11-01", 2.0)])}
+    load_series(raw, "TEST", fetch=recording_fetch(first)[0])
+
+    # 2020 is years before the watermark minus 12 months, so a normal run never sees the revision.
+    assert load_series(raw, "TEST", fetch=recording_fetch(revised)[0]) == 0
+    assert stored(raw, "TEST")[0] == (date(2020, 1, 1), Decimal("1.0"))
+
+    assert load_series(raw, "TEST", fetch=recording_fetch(revised)[0], full_refresh=True) == 1
+    assert stored(raw, "TEST")[0] == (date(2020, 1, 1), Decimal("1.5"))
+
+
+def test_load_all_passes_the_full_refresh_to_every_series(raw):
+    fetch, calls = recording_fetch({"A": table([("2026-11-01", 1.0)]), "B": table([("2026-11-01", 2.0)])})
+    load_all(raw, series_ids=["A", "B"], fetch=fetch)
+
+    load_all(raw, series_ids=["A", "B"], fetch=fetch, full_refresh=True)
+    assert calls[2:] == [("A", None), ("B", None)]

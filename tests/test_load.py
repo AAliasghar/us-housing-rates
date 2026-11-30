@@ -1,8 +1,8 @@
-"""Unit tests for the start date of an incremental download."""
+"""Unit tests for the start date of an incremental download and the command-line options."""
 
 from datetime import date
 
-from pipeline.load import download_start
+from pipeline.load import download_start, parse_args
 
 
 def test_the_first_load_has_no_start_date():
@@ -19,3 +19,11 @@ def test_the_lookback_can_be_changed():
 
 def test_a_leap_day_becomes_the_last_day_of_february():
     assert download_start(date(2028, 2, 29)) == date(2027, 2, 28)
+
+
+def test_a_normal_run_is_incremental():
+    assert parse_args([]).full_refresh is False
+
+
+def test_the_full_refresh_option_is_read():
+    assert parse_args(["--full-refresh"]).full_refresh is True

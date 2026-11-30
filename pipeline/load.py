@@ -1,8 +1,12 @@
 """Incremental load of FRED series into raw.fred_observations.
 
-Run it from the project folder, with Postgres running:  python -m pipeline.load
+Run it from the project folder, with Postgres running:
+
+    python -m pipeline.load                  # new and recently revised values
+    python -m pipeline.load --full-refresh   # every date again, for revisions of any age
 """
 
+import argparse
 from datetime import date
 
 import pandas as pd
@@ -52,24 +56,51 @@ def upsert(conn: psycopg.Connection, series_id: str, table: pd.DataFrame) -> int
         return cursor.rowcount
 
 
-def load_series(conn: psycopg.Connection, series_id: str, fetch=fetch_series) -> int:
-    """Download what is new for one series, upsert it, and return how many rows changed."""
-    start_date = download_start(read_watermark(conn, series_id), LOOKBACK_MONTHS)
+def load_series(conn: psycopg.Connection, series_id: str, fetch=fetch_series, full_refresh: bool = False) -> int:
+    """Download what is new for one series, upsert it, and return how many rows changed.
+
+    With `full_refresh`, every date is downloaded again, so a revision older than the
+    lookback is corrected too.
+    """
+    if full_refresh:
+        watermark = None
+    else:
+        watermark = read_watermark(conn, series_id)
+    start_date = download_start(watermark, LOOKBACK_MONTHS)
     table = fetch(series_id, start=start_date)
     return upsert(conn, series_id, table)
 
 
-def load_all(conn: psycopg.Connection, series_ids=SERIES, fetch=fetch_series) -> dict[str, int]:
+def load_all(
+    conn: psycopg.Connection, series_ids=SERIES, fetch=fetch_series, full_refresh: bool = False
+) -> dict[str, int]:
     """Load every series and return the changed rows per series. The caller commits."""
     create_tables(conn)
-    return {series_id: load_series(conn, series_id, fetch=fetch) for series_id in series_ids}
+    return {
+        series_id: load_series(conn, series_id, fetch=fetch, full_refresh=full_refresh)
+        for series_id in series_ids
+    }
 
 
-def main() -> None:
+def parse_args(argv=None) -> argparse.Namespace:
+    """Read the command-line options; `argv` is replaceable for tests."""
+    parser = argparse.ArgumentParser(description="Load FRED series into Postgres.")
+    parser.add_argument(
+        "--full-refresh",
+        action="store_true",
+        help="download every date again, not only the months after the watermark minus the lookback",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None) -> None:
+    args = parse_args(argv)
+    if args.full_refresh:
+        print("Full refresh: downloading every date again.")
     # One transaction for the whole run: the with-block commits at the end, or rolls back
     # everything if any series fails, so the table never holds half a run.
     with connect() as conn:
-        for series_id, changed in load_all(conn).items():
+        for series_id, changed in load_all(conn, full_refresh=args.full_refresh).items():
             print(f"{series_id}: {changed} rows changed")
 
 
