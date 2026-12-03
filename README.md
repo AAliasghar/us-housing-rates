@@ -92,6 +92,8 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
+The integration tests need Postgres (see below). Without it they are skipped on your machine, so the unit tests still run anywhere. CI starts its own Postgres 16.4 and runs every test; there, a missing database fails the run instead of skipping. To run only the fast unit tests: `pytest -m "not integration"`.
+
 ## Local database (Stage 3, in progress)
 
 Stage 3 moves the data into Postgres. Start it with Docker:
