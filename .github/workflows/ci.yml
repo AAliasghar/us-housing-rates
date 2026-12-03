@@ -1,4 +1,5 @@
-# Run the tests on every push to main and every pull request.
+# Run all tests on every push to main and every pull request, including the
+# integration tests against a real Postgres.
 name: CI
 
 on:
@@ -10,6 +11,24 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+
+    # The same database as docker-compose.yml: version, credentials and port 5433 match the
+    # defaults in pipeline/db.py, so the tests need no extra settings.
+    services:
+      postgres:
+        image: postgres:16.4
+        env:
+          POSTGRES_USER: housing
+          POSTGRES_PASSWORD: housing
+          POSTGRES_DB: housing
+        ports:
+          - 5433:5432
+        # Steps start only after Postgres answers, so the first test cannot hit a booting database.
+        options: >-
+          --health-cmd "pg_isready -U housing -d housing"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
 
     steps:
       - name: Check out the code
@@ -28,5 +47,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      # GitHub sets CI=true, so a missing database fails the run instead of skipping tests.
       - name: Run tests
         run: pytest -v
