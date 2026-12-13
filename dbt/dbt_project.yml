@@ -1,0 +1,35 @@
+# dbt project: turns raw.fred_observations into checked, monthly and joined tables.
+# Run from this folder (profiles.yml is found here): dbt build
+
+name: housing
+version: "1.0.0"
+profile: housing
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+clean-targets: ["target", "dbt_packages", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  housing:
+    # Views cost nothing to rebuild and always show the current raw data.
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    # Tables, because readers (the analysis, later Airflow and the live page) query them often.
+    marts:
+      +materialized: table
+
+seeds:
+  housing:
+    series_rules:
+      # Without fixed types dbt guesses from the CSV, and an all-blank column would become text.
+      +column_types:
+        series_id: text
+        min_value: numeric
+        max_value: numeric
+        description: text

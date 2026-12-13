@@ -1,0 +1,3 @@
+series_id,min_value,max_value,description
+HPIPONM226S,0,,FHFA house price index; an index is never negative
+MORTGAGE30US,0,25,30-year fixed mortgage rate in percent; the 1981 peak was 18.63

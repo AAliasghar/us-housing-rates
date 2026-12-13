@@ -120,6 +120,30 @@ python -m pipeline.load --full-refresh
 # MORTGAGE30US: 0 rows changed
 ```
 
+## dbt models (Stage 3, in progress)
+
+[dbt](https://www.getdbt.com/) turns the raw table into checked, monthly and joined tables inside Postgres, with tests on the data. After a load:
+
+```bash
+python -m pipeline.dbt_runner build   # or: cd dbt && dbt build
+# Done. PASS=20 WARN=0 ERROR=0         (2026-12-13: 429 months in joined_monthly)
+cd dbt && dbt source freshness       # warns when the raw data is more than 10 days old
+```
+
+```
+raw.fred_observations              written by pipeline.load
+  -> stg_fred_observations         view: the raw rows
+  -> int_observations_checked      view: each row with the rule it fails, from seeds/series_rules.csv
+       -> quarantine_fred_observations   table: rows that failed a rule, kept for audit
+       -> int_observations_monthly       view: monthly average per series, passing rows only
+            -> joined_monthly            table: house prices and mortgage rate by month
+```
+
+- **Rules as data.** `seeds/series_rules.csv` holds the allowed range of each series (for example a mortgage rate from 0 to 25 %). A value outside it goes to `quarantine_fred_observations` with the rule's name, instead of disappearing silently; a warning in the dbt output says when that happens. A series with no rule is quarantined, so a new series cannot skip its checks.
+- **Same answer as Python.** `joined_monthly` equals `pipeline.build`'s table: checked by a test on a known data set and once on the real data (429 months, identical, 2026-12-13).
+- **Tests on the data:** unique and not-null dates, not-null values, the rate between 0 and 25, house prices dated the 1st of each month, and source freshness.
+- The connection uses the same `PG*` variables as the loader. The integration tests build into throwaway schemas (`DBT_RAW_SCHEMA`, `DBT_SCHEMA`) and drop them afterwards.
+
 ## Project structure
 
 ```
@@ -135,7 +159,9 @@ us-housing-rates/
 ├── pipeline/after_events.py   # price change 3, 6, 12, 24 months after each big move
 ├── pipeline/db.py             # connects to Postgres and creates the tables (Stage 3)
 ├── pipeline/load.py           # incremental load: watermark, lookback, upsert (Stage 3)
+├── pipeline/dbt_runner.py     # runs the dbt project from Python (tests, later Airflow)
 ├── sql/                       # the SQL that creates the raw table
+├── dbt/                       # dbt project: staging, checks, quarantine, monthly and joined tables
 ├── tests/                     # the rules the code must follow; they need no internet
 ├── requirements-dev.txt       # exact tool versions
 └── pyproject.toml             # pytest settings

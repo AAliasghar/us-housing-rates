@@ -1,0 +1,16 @@
+# Connection settings. The standard PG* variables override the local defaults, which match
+# docker-compose.yml and pipeline/db.py, so CI and Airflow need no code changes.
+# DBT_SCHEMA lets tests build into a throwaway schema instead of analytics.
+
+housing:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('PGHOST', 'localhost') }}"
+      port: "{{ env_var('PGPORT', '5433') | as_number }}"
+      user: "{{ env_var('PGUSER', 'housing') }}"
+      password: "{{ env_var('PGPASSWORD', 'housing') }}"
+      dbname: "{{ env_var('PGDATABASE', 'housing') }}"
+      schema: "{{ env_var('DBT_SCHEMA', 'analytics') }}"
+      threads: 4
