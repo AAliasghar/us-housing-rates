@@ -28,8 +28,12 @@ def dbt_args(command: str, select: str | None = None, full_refresh: bool = False
     `select` adds "--select" and the selection; `full_refresh` adds "--full-refresh";
     when both are given, the selection comes first.
     """
-    # TODO(step 14, yours): build and return the list described in the docstring.
-    raise NotImplementedError("Step 14: write dbt_args")
+    args = [command, "--project-dir", DBT_DIR, "--profiles-dir", DBT_DIR]
+    if select:
+        args += ["--select", select]
+    if full_refresh:
+        args.append("--full-refresh")
+    return args
 
 
 def run_dbt(args: list[str]) -> dbtRunnerResult:

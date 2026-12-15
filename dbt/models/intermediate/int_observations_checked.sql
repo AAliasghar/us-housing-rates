@@ -17,9 +17,8 @@ select
     observations.loaded_at,
     case
         when rules.series_id is null then 'no rule for this series'
-        -- TODO(step 14, yours): two WHEN lines, using rules.min_value and rules.max_value:
-        --   value below min_value -> 'below min_value'
-        --   value above max_value -> 'above max_value'
+        when observations.value < rules.min_value then 'below min_value'
+        when observations.value > rules.max_value then 'above max_value'
     end as failed_rule
 from observations
 left join rules
