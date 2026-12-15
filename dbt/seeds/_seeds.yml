@@ -1,0 +1,11 @@
+seeds:
+  - name: series_rules
+    description: >
+      The allowed range of each series. A value outside [min_value, max_value] goes to the
+      quarantine table instead of the monthly tables. An empty bound means no limit.
+      A series without a row here is quarantined, so adding a series means adding its rule.
+    columns:
+      - name: series_id
+        data_tests:
+          - unique
+          - not_null

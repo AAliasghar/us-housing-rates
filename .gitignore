@@ -3,3 +3,10 @@ __pycache__/
 .pytest_cache/
 .env
 data/
+
+# dbt build output and local state
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+logs/

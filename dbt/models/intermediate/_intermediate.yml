@@ -1,0 +1,19 @@
+models:
+  - name: int_observations_checked
+    description: Every observation with failed_rule, the first rule it breaks (NULL when it passes).
+    columns:
+      - name: failed_rule
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["no rule for this series", "below min_value", "above max_value"]
+
+  - name: int_observations_monthly
+    description: Monthly average per series, from the observations that passed every rule.
+    columns:
+      - name: date
+        description: The first day of the month.
+        data_tests:
+          - not_null
+      - name: observations
+        description: How many non-blank values the average is built from.
