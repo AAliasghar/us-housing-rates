@@ -13,11 +13,7 @@ TIMEZONE = "America/New_York"
 
 # Retry settings for every task. A download from FRED can fail for a moment (a timeout,
 # a 503), so each task gets a second and a third try before the run is marked failed.
-# TODO(step 15, yours): a dict with three keys:
-#   "owner"       -> "housing"
-#   "retries"     -> 2
-#   "retry_delay" -> timedelta(minutes=5)
-DEFAULT_ARGS: dict = {}
+DEFAULT_ARGS = {"owner": "housing", "retries": 2, "retry_delay": timedelta(minutes=5)}
 
 # The Airflow image has two Pythons: Airflow's own, with the pipeline libraries, and a
 # separate environment for dbt, whose dependencies clash with Airflow's.
