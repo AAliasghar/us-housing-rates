@@ -9,7 +9,13 @@ When US mortgage rates move, how long until house prices follow? And can a simpl
 
 ## Data
 
-All data will come from [FRED](https://fred.stlouisfed.org/), the Federal Reserve Bank of St. Louis data site. Raw data is not stored in this repo.
+All data comes from [FRED](https://fred.stlouisfed.org/), the Federal Reserve Bank of St. Louis data site, through its [official API](https://fred.stlouisfed.org/docs/api/fred/). Raw data is not stored in this repo.
+
+Downloading needs a free [FRED API key](https://fred.stlouisfed.org/docs/api/api_key.html). Copy `.env.example` to `.env` (ignored by Git) and put the key there; the code reads `FRED_API_KEY` from the environment first, then from `.env`. The tests never download anything, so they need no key.
+
+```bash
+cp .env.example .env    # then edit .env: FRED_API_KEY=<your key>
+```
 
 | Data                  | FRED series                                                       | Frequency |
 | --------------------- | ----------------------------------------------------------------- | --------- |
@@ -104,7 +110,7 @@ docker compose ps           # wait for "healthy"
 docker compose down         # stop it; the data stays in a Docker volume
 ```
 
-Then load the FRED series into it. The first run downloads everything; later runs download only the last 12 months and change only new or revised values:
+Then load the FRED series into it (this needs the API key above). The first run downloads everything; later runs download only the last 12 months and change only new or revised values:
 
 ```bash
 python -m pipeline.load

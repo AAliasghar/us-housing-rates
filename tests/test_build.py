@@ -7,10 +7,11 @@ from pipeline.build import build
 from pipeline.fred import read_series
 from pipeline.store import load_table
 
-# What the fake download hands back for each series, as FRED-style text.
+# What the fake download hands back for each series, as FRED API answers.
 FAKE_FRED = {
-    "HPIPONM226S": "observation_date,HPIPONM226S\n2026-01-01,400.0\n2026-02-01,401.0\n",
-    "MORTGAGE30US": "observation_date,MORTGAGE30US\n2026-01-08,7.0\n2026-01-22,7.2\n2026-02-05,7.1\n",
+    "HPIPONM226S": '{"observations": [{"date": "2026-01-01", "value": "400.0"}, {"date": "2026-02-01", "value": "401.0"}]}',
+    "MORTGAGE30US": '{"observations": [{"date": "2026-01-08", "value": "7.0"}, {"date": "2026-01-22", "value": "7.2"}, '
+    '{"date": "2026-02-05", "value": "7.1"}]}',
 }
 
 

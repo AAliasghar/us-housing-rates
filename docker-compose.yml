@@ -33,6 +33,8 @@ x-airflow-common: &airflow-common
     PGUSER: housing
     PGPASSWORD: housing
     PGDATABASE: housing
+    # Read from the .env file next to this one (ignored by Git); see .env.example.
+    FRED_API_KEY: ${FRED_API_KEY:-}
   volumes:
     - .:/opt/airflow/project
     - ./orchestration/dags:/opt/airflow/dags
