@@ -1,6 +1,45 @@
-# Local Postgres for development and integration tests.
-#   docker compose up -d     start (wait for "healthy" in docker compose ps)
-#   docker compose down      stop; the data stays in the pgdata volume
+# Local Postgres for development and integration tests, and Airflow on request.
+#   docker compose up -d                     Postgres only (wait for "healthy" in docker compose ps)
+#   docker compose --profile airflow up -d   Postgres and Airflow; the UI is at http://localhost:8082
+#   docker compose --profile airflow down    stop everything; the data stays in the volumes
+
+# Shared by every Airflow service below. Airflow starts only with --profile airflow, so
+# plain `docker compose up -d` (and the tests) still get just Postgres.
+x-airflow-common: &airflow-common
+  build: ./orchestration
+  image: us-housing-rates-airflow:3.3.2
+  profiles: ["airflow"]
+  restart: unless-stopped
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    # Airflow keeps its own tables in a separate database of the same Postgres.
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://housing:housing@postgres:5432/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    # Every service must sign and check task tokens with the same secret.
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-local-development-only}
+    # Local development only: no login, everyone is admin.
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "True"
+    AIRFLOW_METADATA_DB: airflow
+    # The tasks import the pipeline from the mounted project folder.
+    PYTHONPATH: /opt/airflow/project
+    # The same PG* settings the loader and dbt read; inside Docker the database is the
+    # postgres service on its own port 5432.
+    PGHOST: postgres
+    PGPORT: "5432"
+    PGUSER: housing
+    PGPASSWORD: housing
+    PGDATABASE: housing
+  volumes:
+    - .:/opt/airflow/project
+    - ./orchestration/dags:/opt/airflow/dags
+    - airflow-logs:/opt/airflow/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
 
 services:
   postgres:
@@ -26,5 +65,39 @@ services:
       timeout: 3s
       retries: 10
 
+  # Runs once per start: creates Airflow's own database, then brings its tables up to date.
+  airflow-init:
+    <<: *airflow-common
+    command: bash -c "python /opt/airflow/project/orchestration/create_metadata_db.py && airflow db migrate"
+    restart: "no"
+
+  # The web UI and the API that running tasks report to.
+  airflow-apiserver:
+    <<: *airflow-common
+    command: api-server
+    # 8080 and 8081 are taken by the other projects' Airflow.
+    ports:
+      - "8082:8080"
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Decides when a run is due and, with the LocalExecutor, runs its tasks.
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  # Reads the DAG files; a separate process since Airflow 3, so a broken file cannot stop scheduling.
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  airflow-logs:
