@@ -144,12 +144,32 @@ raw.fred_observations              written by pipeline.load
 - **Tests on the data:** unique and not-null dates, not-null values, the rate between 0 and 25, house prices dated the 1st of each month, and source freshness.
 - The connection uses the same `PG*` variables as the loader. The integration tests build into throwaway schemas (`DBT_RAW_SCHEMA`, `DBT_SCHEMA`) and drop them afterwards.
 
+## Weekly schedule with Airflow (Stage 3, in progress)
+
+[Apache Airflow](https://airflow.apache.org/) 3.3 runs the pipeline every Friday at 06:00 New York time, the morning after FRED publishes the weekly mortgage rate. The DAG `housing_weekly` has two tasks: `load_raw` (the incremental load) then `dbt_build` (models and tests). Each task is retried twice, 5 minutes apart.
+
+```bash
+docker compose --profile airflow up -d --build   # Postgres + Airflow; first build downloads ~1.5 GB
+# open http://localhost:8082, unpause housing_weekly, or trigger it by hand
+docker compose --profile airflow down            # stop; data and history stay in the volumes
+```
+
+- To reload every date, trigger the DAG with the config `{"full_refresh": true}`.
+- The image (`orchestration/Dockerfile`) installs the same library versions as `requirements-dev.txt`, and `tests/test_versions.py` fails if they drift apart. dbt runs in its own virtual environment inside the image, because its dependencies clash with Airflow's.
+- Schedule, retries and the task commands live in `pipeline/schedule.py`, tested without Airflow. The DAG tests (`tests/test_dag.py`) need Airflow, so they run inside the image and are skipped elsewhere:
+
+```bash
+docker compose --profile airflow run --rm airflow-scheduler bash -c "cd /opt/airflow/project && python -m pytest tests/test_dag.py"
+```
+
+- Local development only: the UI has no login, and the secrets are defaults from `docker-compose.yml`.
+
 ## Project structure
 
 ```
 us-housing-rates/
 ├── .github/workflows/ci.yml   # CI: runs the tests on GitHub
-├── docker-compose.yml         # Postgres for local development (Stage 3)
+├── docker-compose.yml         # Postgres, and Airflow with --profile airflow (Stage 3)
 ├── pipeline/fred.py           # downloads a FRED series and reads it into a table (date, value)
 ├── pipeline/transform.py      # monthly averages, and joining series by month
 ├── pipeline/store.py          # saves a table to a CSV file and reads it back
@@ -159,7 +179,9 @@ us-housing-rates/
 ├── pipeline/after_events.py   # price change 3, 6, 12, 24 months after each big move
 ├── pipeline/db.py             # connects to Postgres and creates the tables (Stage 3)
 ├── pipeline/load.py           # incremental load: watermark, lookback, upsert (Stage 3)
-├── pipeline/dbt_runner.py     # runs the dbt project from Python (tests, later Airflow)
+├── pipeline/dbt_runner.py     # runs the dbt project from Python (tests and Airflow)
+├── pipeline/schedule.py       # Airflow settings: schedule, retries, task commands
+├── orchestration/             # Airflow: the DAG, its Docker image, database setup
 ├── sql/                       # the SQL that creates the raw table
 ├── dbt/                       # dbt project: staging, checks, quarantine, monthly and joined tables
 ├── tests/                     # the rules the code must follow; they need no internet
