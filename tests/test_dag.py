@@ -4,15 +4,21 @@
         bash -c "cd /opt/airflow/project && python -m pytest tests/test_dag.py"
 
 Elsewhere they are skipped; tests/test_schedule.py checks the settings without Airflow.
+The CI job that runs them inside the image sets REQUIRE_AIRFLOW=1, so there a missing
+Airflow fails instead of skipping, and a green check really means the DAG was tested.
 """
 
 import importlib.util
+import os
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-pytest.importorskip("airflow.sdk", reason="needs Apache Airflow; run inside the Airflow image")
+if os.environ.get("REQUIRE_AIRFLOW"):
+    import airflow.sdk  # noqa: F401
+else:
+    pytest.importorskip("airflow.sdk", reason="needs Apache Airflow; run inside the Airflow image")
 
 DAG_FILE = Path(__file__).resolve().parent.parent / "orchestration" / "dags" / "housing_weekly.py"
 

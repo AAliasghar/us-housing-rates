@@ -47,6 +47,36 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      # Fails on any dbt warning, such as a setting deprecated by a dbt upgrade, before the
+      # integration tests run dbt for real.
+      - name: Check the dbt project
+        working-directory: dbt
+        run: dbt --warn-error parse
+
       # GitHub sets CI=true, so a missing database fails the run instead of skipping tests.
       - name: Run tests
         run: pytest -v
+
+  # The DAG tests need Airflow, which only the image has, so they are skipped in the job
+  # above. Here they run inside the image that Airflow itself uses.
+  airflow:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Build the Airflow image
+        run: docker build --tag us-housing-rates-airflow:ci orchestration
+
+      # REQUIRE_AIRFLOW turns a skip into a failure. The container's user may not write to the
+      # mounted project, so pytest's cache and Python's bytecode files are switched off.
+      - name: Run the DAG tests inside the image
+        run: >
+          docker run --rm
+          --volume "$PWD:/opt/airflow/project"
+          --workdir /opt/airflow/project
+          --env REQUIRE_AIRFLOW=1
+          --env PYTHONDONTWRITEBYTECODE=1
+          us-housing-rates-airflow:ci
+          python -m pytest tests/test_dag.py tests/test_schedule.py -v -p no:cacheprovider

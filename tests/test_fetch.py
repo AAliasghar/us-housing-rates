@@ -49,7 +49,6 @@ def test_a_start_date_as_text_is_refused():
 
 
 def test_fetch_series_downloads_the_right_address_and_returns_a_clean_table():
-    # A fake download that records each address it is given.
     asked_for = []
 
     def fake_download(url):

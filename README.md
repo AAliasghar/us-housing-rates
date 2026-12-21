@@ -5,7 +5,27 @@
 
 When US mortgage rates move, how long until house prices follow? And can a simple model forecast price changes better than a plain baseline?
 
-> **Status: work in progress, Stages 1 and 2 of 5 done.** The code downloads and cleans the data, joins it by month and saves it with one command (Stage 1), then measures how house prices changed after big moves in mortgage rates (Stage 2), all with tests. There is no model yet (Stage 4).
+> **Status: Stages 1 to 3 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). There is no model yet (Stage 4).
+
+## How it works
+
+A Python loader downloads the weekly mortgage rate and the monthly house price index from the FRED API and upserts them into Postgres, re-reading the last 12 months on every run so that FRED's revisions are picked up. dbt then checks every value against a rule per series, sets aside the ones that fail in a quarantine table with the reason, and builds a monthly table that joins prices and rates, with tests on the data at each step. Airflow runs both steps every Friday morning with retries, Docker makes the setup the same on every machine, and CI runs all tests, including the DAG tests inside the Airflow image, on every pull request.
+
+```mermaid
+flowchart LR
+    FRED["FRED API"] -->|"load_raw: pipeline.load<br/>incremental, upsert"| RAW[("raw.fred_observations")]
+    RAW --> STG["stg_fred_observations"]
+    STG --> CHK["int_observations_checked"]
+    RULES["seed: series_rules.csv"] --> CHK
+    CHK -->|"failed a rule"| Q[("quarantine_fred_observations")]
+    CHK -->|"passed"| MON["int_observations_monthly"]
+    MON --> J[("joined_monthly")]
+    J --> NEXT["Stage 4: model"]
+    AF{{"Airflow, Fridays 06:00 New York"}} -.->|"1. load_raw"| RAW
+    AF -.->|"2. dbt_build"| CHK
+```
+
+Python moves the data and dbt reshapes it inside the database (ELT). Every box after `raw.fred_observations` is a dbt model with tests on its data; the cylinders are tables, the other models are views. Stages 1 and 2 also run without a database: `python -m pipeline.build` writes the same joined table to `data/joined.csv`.
 
 ## Data
 
@@ -98,11 +118,16 @@ pip install -r requirements-dev.txt
 pytest -v
 ```
 
-The integration tests need Postgres (see below). Without it they are skipped on your machine, so the unit tests still run anywhere. CI starts its own Postgres 16.4 and runs every test; there, a missing database fails the run instead of skipping. To run only the fast unit tests: `pytest -m "not integration"`.
+The integration tests need Postgres (see below). Without it they are skipped on your machine, so the unit tests still run anywhere. CI has two jobs:
 
-## Local database (Stage 3, in progress)
+- **test:** starts its own Postgres 16.4, checks the dbt project with warnings as errors (`dbt --warn-error parse`), and runs every test; there, a missing database fails the run instead of skipping.
+- **airflow:** builds the Airflow image and runs the DAG tests inside it, with `REQUIRE_AIRFLOW=1` so that a missing Airflow fails instead of skipping.
 
-Stage 3 moves the data into Postgres. Start it with Docker:
+To run only the fast unit tests: `pytest -m "not integration"`.
+
+## Local database
+
+Start Postgres with Docker:
 
 ```bash
 docker compose up -d        # Postgres 16.4 on port 5433
@@ -126,7 +151,7 @@ python -m pipeline.load --full-refresh
 # MORTGAGE30US: 0 rows changed
 ```
 
-## dbt models (Stage 3, in progress)
+## dbt models
 
 [dbt](https://www.getdbt.com/) turns the raw table into checked, monthly and joined tables inside Postgres, with tests on the data. After a load:
 
@@ -150,7 +175,7 @@ raw.fred_observations              written by pipeline.load
 - **Tests on the data:** unique and not-null dates, not-null values, the rate between 0 and 25, house prices dated the 1st of each month, and source freshness.
 - The connection uses the same `PG*` variables as the loader. The integration tests build into throwaway schemas (`DBT_RAW_SCHEMA`, `DBT_SCHEMA`) and drop them afterwards.
 
-## Weekly schedule with Airflow (Stage 3, in progress)
+## Weekly schedule with Airflow
 
 [Apache Airflow](https://airflow.apache.org/) 3.3 runs the pipeline every Friday at 06:00 New York time, the morning after FRED publishes the weekly mortgage rate. The DAG `housing_weekly` has two tasks: `load_raw` (the incremental load) then `dbt_build` (models and tests). Each task is retried twice, 5 minutes apart.
 
@@ -162,7 +187,7 @@ docker compose --profile airflow down            # stop; data and history stay i
 
 - To reload every date, trigger the DAG with the config `{"full_refresh": true}`.
 - The image (`orchestration/Dockerfile`) installs the same library versions as `requirements-dev.txt`, and `tests/test_versions.py` fails if they drift apart. dbt runs in its own virtual environment inside the image, because its dependencies clash with Airflow's.
-- Schedule, retries and the task commands live in `pipeline/schedule.py`, tested without Airflow. The DAG tests (`tests/test_dag.py`) need Airflow, so they run inside the image and are skipped elsewhere:
+- Schedule, retries and the task commands live in `pipeline/schedule.py`, tested without Airflow. The DAG tests (`tests/test_dag.py`) need Airflow, so they run inside the image: in CI in a job of their own, and on your machine with:
 
 ```bash
 docker compose --profile airflow run --rm airflow-scheduler bash -c "cd /opt/airflow/project && python -m pytest tests/test_dag.py"
@@ -199,7 +224,7 @@ us-housing-rates/
 
 - [x] Stage 1: download and clean the data, with tests
 - [x] Stage 2: lag analysis: how prices change 3, 6, 12 and 24 months after a big move in rates
-- [ ] Stage 3: pipeline with Postgres, Airflow and dbt, and CI
+- [x] Stage 3: pipeline with Postgres, Airflow and dbt, and CI
 - [ ] Stage 4: machine learning: a baseline, linear regression and gradient boosting, tested forward in time
 - [ ] Stage 5: results and their limits
 
