@@ -4,12 +4,10 @@ from pathlib import Path
 
 
 def read_env_file(path: Path) -> dict[str, str]:
-    """Return the settings in a .env file as a dict.
+    """Return the KEY=value settings of a .env file as a dict.
 
-        FRED_API_KEY=abc123     ->  {"FRED_API_KEY": "abc123"}
-
-    Blank lines and lines starting with # are skipped. Spaces around the key and the value
-    are removed, so "FRED_API_KEY = abc123 " gives the same result.
+    Blank lines and lines starting with # are skipped, and spaces around keys and values
+    are stripped: "FRED_API_KEY = abc123 " gives {"FRED_API_KEY": "abc123"}.
     """
     settings = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():

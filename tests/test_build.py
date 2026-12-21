@@ -29,7 +29,6 @@ def test_build_makes_the_joined_table_and_saves_it(tmp_path):
     assert joined["house_prices"].tolist() == [400.0, 401.0]
     assert joined["mortgage_rate"].tolist() == pytest.approx([7.1, 7.1])
 
-    # The same table was saved to the file.
     pd.testing.assert_frame_equal(load_table(path), joined)
 
 
