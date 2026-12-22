@@ -5,7 +5,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from pipeline.forecast import load_joined, score_table
+from pipeline.forecast import improvements, load_joined, score_table
 
 
 def test_score_table_has_one_row_per_horizon_and_one_error_per_method():
@@ -20,6 +20,15 @@ def test_score_table_has_one_row_per_horizon_and_one_error_per_method():
     assert scores["forecasts"].tolist() == [9, 5]
     assert scores["zero"].tolist() == [0.0, 0.0]
     assert scores["two"].tolist() == [2.0, 2.0]
+
+
+def test_a_model_is_compared_with_the_best_baseline_of_each_horizon():
+    scores = pd.DataFrame({"first": [4.0, 9.0], "second": [5.0, 8.0], "model": [3.0, 10.0]}, index=[3, 12])
+
+    better = improvements(scores, models=["model"], baselines=["first", "second"])
+
+    # 3 months: the best baseline is 4, and 3 is 25 % less. 12 months: it is 8, and 10 is 25 % more.
+    assert better["model"].tolist() == pytest.approx([25.0, -25.0])
 
 
 @pytest.mark.integration

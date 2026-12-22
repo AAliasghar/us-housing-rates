@@ -1,6 +1,7 @@
 pandas==2.2.3
 psycopg[binary]==3.3.5
 pytest==8.3.4
+scikit-learn==1.7.2
 # dbt 1.12 downloads a parser binary while installing, which failed with an SSL certificate error here; 1.11 installs normally.
 dbt-core==1.11.17
 dbt-postgres==1.11.0
