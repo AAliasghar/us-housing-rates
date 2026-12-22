@@ -5,7 +5,7 @@
 
 When US mortgage rates move, how long until house prices follow? And can a simple model forecast price changes better than a plain baseline?
 
-> **Status: Stages 1 to 3 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). Stage 4 is in progress: a first model, linear regression, does not beat the simple baseline so far.
+> **Status: Stages 1 to 4 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). Two models were tested forward in time, and neither beats a simple baseline (Stage 4).
 
 ## How it works
 
@@ -107,29 +107,37 @@ after = changes_after(table["house_prices"], rises, [3, 6, 12, 24])
 after.median()
 ```
 
-## Forecast test (Stage 4, in progress)
+## Forecast test (Stage 4)
 
-**Question:** can a simple model forecast house price changes better than a plain baseline? Two simple rules set the bar that a model has to beat.
+**Question:** can a simple model forecast house price changes better than a plain baseline? **Answer: not with these inputs.** Two simple rules set the bar, and neither model beats the better one at any horizon.
 
 **How it is tested:** the forecast moves through history one month at a time. For each month it sees only the prices and rates up to that month, and only the price changes that had already finished by then. It needs at least 10 years of past changes, so the first forecasts are from 2001 or 2002, depending on how far ahead they look.
 
 **Two baselines:** `usual_change` forecasts the average of all changes so far; `same_as_last` forecasts that the latest finished change repeats itself.
 
-**First model:** `linear_regression` looks at the price change over the last period, the mortgage rate, and the change in the rate over 12 months. It is fitted again every month, only on changes that had already finished. These inputs were chosen before looking at any result.
+**Two models**, fitted again every month, only on changes that had already finished:
+
+- `linear_regression`: a weighted sum of the inputs;
+- `gradient_boosting`: 100 small decision trees, each correcting the ones before it.
+
+Both look at the price change over the last period, the mortgage rate, and the change in the rate over 12 months. The inputs and settings were chosen before looking at any result and not tuned afterwards.
 
 Mean absolute error in percentage points, lower is better (run on 2026-12-22, data to 2026-09):
 
-| Months ahead | Forecasts | `usual_change` | `same_as_last` | `linear_regression` |
-| ------------ | --------- | -------------- | -------------- | ------------------- |
-| 3            | 304       | 1.16           | **0.58**       | 0.59                |
-| 6            | 298       | 2.30           | **1.19**       | 1.25                |
-| 12           | 286       | 4.65           | **3.38**       | 3.86                |
-| 24           | 262       | 9.66           | **9.33**       | 11.34               |
+| Months ahead | Forecasts | `usual_change` | `same_as_last` | `linear_regression` | `gradient_boosting` |
+| ------------ | --------- | -------------- | -------------- | ------------------- | ------------------- |
+| 3            | 304       | 1.16           | **0.58**       | 0.59                | 0.65                |
+| 6            | 298       | 2.30           | **1.19**       | 1.25                | 1.41                |
+| 12           | 286       | 4.65           | **3.38**       | 3.86                | 3.57                |
+| 24           | 262       | 9.66           | **9.33**       | 11.34               | 9.94                |
 
-**What it shows:** the linear regression does not beat the best simple rule. Its error is 3 % larger at 3 months, 5 % at 6, 14 % at 12 and 21 % at 24. At 12 months ahead most of the gap comes from 2007 to 2012 (7.1 points off, against 4.9 for `same_as_last`); in forecasts made from 2013 on, the model is slightly closer. Of the two rules, repeating the latest change is clearly better up to 12 months ahead.
+**What it shows:** repeating the latest change is hard to beat. The linear regression's error is 3 to 21 % larger, the gradient boosting model's 6 to 19 %. At 12 months ahead, both models lose most between 2007 and 2012 and are closer than the rule from 2020 on. That second part was only seen after scoring, so it is an observation, not evidence that the models work now.
+
+**How the model decides:** [SHAP](https://shap.readthedocs.io/) splits each forecast into one part per input. In the gradient boosting model trained on all data for 12 months ahead, the recent price change moves a forecast by 2.6 points on average, the mortgage rate by 1.4 and the change in the rate by 0.7. This describes the model, not what causes prices to move.
 
 **Limits:**
 
+- **Two series only.** Income, supply and unemployment are not used, so this says nothing about models with more inputs.
 - **Few independent cases.** The forecasts overlap: two neighbouring 12-month changes share 11 months, so 286 forecasts are closer to 24 separate years.
 - **Revised data.** The test uses today's version of the index, not the numbers first published at the time.
 - **Publication delay.** A month's index is published about two months later, so a "12 months ahead" forecast is made about 10 months before its target month.
@@ -137,7 +145,8 @@ Mean absolute error in percentage points, lower is better (run on 2026-12-22, da
 To reproduce, after `python -m pipeline.load` and `python -m pipeline.dbt_runner build`:
 
 ```bash
-python -m pipeline.forecast
+python -m pipeline.forecast   # the table above, about 30 seconds
+python -m pipeline.explain    # the SHAP numbers
 ```
 
 ## Run the tests
@@ -244,7 +253,8 @@ us-housing-rates/
 ├── pipeline/after_events.py   # price change 3, 6, 12, 24 months after each big move
 ├── pipeline/evaluate.py       # tests forecasts forward in time and measures their error (Stage 4)
 ├── pipeline/baselines.py      # two simple forecasts a model has to beat (Stage 4)
-├── pipeline/models.py         # forecasts that learn: linear regression (Stage 4)
+├── pipeline/models.py         # forecasts that learn: linear regression, gradient boosting (Stage 4)
+├── pipeline/explain.py        # SHAP: how much each input moves a forecast (Stage 4)
 ├── pipeline/forecast.py       # compares the forecasts on joined_monthly (Stage 4)
 ├── pipeline/db.py             # connects to Postgres and creates the tables (Stage 3)
 ├── pipeline/load.py           # incremental load: watermark, lookback, upsert (Stage 3)
@@ -263,7 +273,7 @@ us-housing-rates/
 - [x] Stage 1: download and clean the data, with tests
 - [x] Stage 2: lag analysis: how prices change 3, 6, 12 and 24 months after a big move in rates
 - [x] Stage 3: pipeline with Postgres, Airflow and dbt, and CI
-- [ ] Stage 4: machine learning: a baseline, linear regression and gradient boosting, tested forward in time
+- [x] Stage 4: machine learning: a baseline, linear regression and gradient boosting, tested forward in time
 - [ ] Stage 5: results and their limits
 
 ## License
