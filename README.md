@@ -5,7 +5,7 @@
 
 When US mortgage rates move, how long until house prices follow? And can a simple model forecast price changes better than a plain baseline?
 
-> **Status: Stages 1 to 3 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). There is no model yet (Stage 4).
+> **Status: Stages 1 to 3 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). Stage 4 has started with two baseline forecasts and a test that moves forward in time; there is no model yet.
 
 ## How it works
 
@@ -107,6 +107,37 @@ after = changes_after(table["house_prices"], rises, [3, 6, 12, 24])
 after.median()
 ```
 
+## Forecast test (Stage 4, in progress)
+
+**Question:** can a simple model forecast house price changes better than a plain baseline? Before any model, this step sets the bar it has to beat.
+
+**How it is tested:** the forecast moves through history one month at a time. For each month it sees only the prices and rates up to that month, and only the price changes that had already finished by then. It needs at least 10 years of past changes, so the first forecasts are from 2001 or 2002, depending on how far ahead they look.
+
+**Two baselines:** `usual_change` forecasts the average of all changes so far; `same_as_last` forecasts that the latest finished change repeats itself.
+
+Mean absolute error in percentage points, lower is better (run on 2026-12-21, data to 2026-09):
+
+| Months ahead | Forecasts | `usual_change` | `same_as_last` |
+| ------------ | --------- | -------------- | -------------- |
+| 3            | 304       | 1.16           | **0.58**       |
+| 6            | 298       | 2.30           | **1.19**       |
+| 12           | 286       | 4.65           | **3.38**       |
+| 24           | 262       | 9.66           | **9.33**       |
+
+**What it shows:** repeating the latest change is the baseline to beat. It is about twice as good as the average up to 6 months ahead, and hardly better at 24 months.
+
+**Limits:**
+
+- **Few independent cases.** The forecasts overlap: two neighbouring 12-month changes share 11 months, so 286 forecasts are closer to 24 separate years.
+- **Revised data.** The test uses today's version of the index, not the numbers first published at the time.
+- **Publication delay.** A month's index is published about two months later, so a "12 months ahead" forecast is made about 10 months before its target month.
+
+To reproduce, after `python -m pipeline.load` and `python -m pipeline.dbt_runner build`:
+
+```bash
+python -m pipeline.forecast
+```
+
 ## Run the tests
 
 The tests need no internet. GitHub also runs them on every push to `main` and every pull request (CI).
@@ -202,12 +233,16 @@ us-housing-rates/
 ├── .github/workflows/ci.yml   # CI: runs the tests on GitHub
 ├── docker-compose.yml         # Postgres, and Airflow with --profile airflow (Stage 3)
 ├── pipeline/fred.py           # downloads a FRED series and reads it into a table (date, value)
+├── pipeline/env.py            # reads settings such as the API key from .env
 ├── pipeline/transform.py      # monthly averages, and joining series by month
 ├── pipeline/store.py          # saves a table to a CSV file and reads it back
 ├── pipeline/build.py          # the whole pipeline in one command
 ├── pipeline/change.py         # % change from each month to N months later (Stage 2)
 ├── pipeline/events.py         # finds the first month of each big rate rise or fall
 ├── pipeline/after_events.py   # price change 3, 6, 12, 24 months after each big move
+├── pipeline/evaluate.py       # tests forecasts forward in time and measures their error (Stage 4)
+├── pipeline/baselines.py      # two simple forecasts a model has to beat (Stage 4)
+├── pipeline/forecast.py       # compares the forecasts on joined_monthly (Stage 4)
 ├── pipeline/db.py             # connects to Postgres and creates the tables (Stage 3)
 ├── pipeline/load.py           # incremental load: watermark, lookback, upsert (Stage 3)
 ├── pipeline/dbt_runner.py     # runs the dbt project from Python (tests and Airflow)
