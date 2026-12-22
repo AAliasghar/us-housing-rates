@@ -54,3 +54,12 @@ def mean_absolute_error(actual, predicted) -> float:
     for real, forecast in zip(actual, predicted):
         total += abs(real - forecast)
     return total / len(actual)
+
+
+def improvement(baseline_error: float, model_error: float) -> float:
+    """Return how many percent smaller the model's error is than the baseline's.
+
+        improvement(4.0, 3.0) -> 25.0      a quarter smaller: better
+        improvement(4.0, 5.0) -> -25.0     a quarter larger: worse
+    """
+    return (baseline_error - model_error) / baseline_error * 100

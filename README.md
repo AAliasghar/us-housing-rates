@@ -5,7 +5,7 @@
 
 When US mortgage rates move, how long until house prices follow? And can a simple model forecast price changes better than a plain baseline?
 
-> **Status: Stages 1 to 3 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). Stage 4 has started with two baseline forecasts and a test that moves forward in time; there is no model yet.
+> **Status: Stages 1 to 3 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). Stage 4 is in progress: a first model, linear regression, does not beat the simple baseline so far.
 
 ## How it works
 
@@ -109,22 +109,24 @@ after.median()
 
 ## Forecast test (Stage 4, in progress)
 
-**Question:** can a simple model forecast house price changes better than a plain baseline? Before any model, this step sets the bar it has to beat.
+**Question:** can a simple model forecast house price changes better than a plain baseline? Two simple rules set the bar that a model has to beat.
 
 **How it is tested:** the forecast moves through history one month at a time. For each month it sees only the prices and rates up to that month, and only the price changes that had already finished by then. It needs at least 10 years of past changes, so the first forecasts are from 2001 or 2002, depending on how far ahead they look.
 
 **Two baselines:** `usual_change` forecasts the average of all changes so far; `same_as_last` forecasts that the latest finished change repeats itself.
 
-Mean absolute error in percentage points, lower is better (run on 2026-12-21, data to 2026-09):
+**First model:** `linear_regression` looks at the price change over the last period, the mortgage rate, and the change in the rate over 12 months. It is fitted again every month, only on changes that had already finished. These inputs were chosen before looking at any result.
 
-| Months ahead | Forecasts | `usual_change` | `same_as_last` |
-| ------------ | --------- | -------------- | -------------- |
-| 3            | 304       | 1.16           | **0.58**       |
-| 6            | 298       | 2.30           | **1.19**       |
-| 12           | 286       | 4.65           | **3.38**       |
-| 24           | 262       | 9.66           | **9.33**       |
+Mean absolute error in percentage points, lower is better (run on 2026-12-22, data to 2026-09):
 
-**What it shows:** repeating the latest change is the baseline to beat. It is about twice as good as the average up to 6 months ahead, and hardly better at 24 months.
+| Months ahead | Forecasts | `usual_change` | `same_as_last` | `linear_regression` |
+| ------------ | --------- | -------------- | -------------- | ------------------- |
+| 3            | 304       | 1.16           | **0.58**       | 0.59                |
+| 6            | 298       | 2.30           | **1.19**       | 1.25                |
+| 12           | 286       | 4.65           | **3.38**       | 3.86                |
+| 24           | 262       | 9.66           | **9.33**       | 11.34               |
+
+**What it shows:** the linear regression does not beat the best simple rule. Its error is 3 % larger at 3 months, 5 % at 6, 14 % at 12 and 21 % at 24. At 12 months ahead most of the gap comes from 2007 to 2012 (7.1 points off, against 4.9 for `same_as_last`); in forecasts made from 2013 on, the model is slightly closer. Of the two rules, repeating the latest change is clearly better up to 12 months ahead.
 
 **Limits:**
 
@@ -242,6 +244,7 @@ us-housing-rates/
 ├── pipeline/after_events.py   # price change 3, 6, 12, 24 months after each big move
 ├── pipeline/evaluate.py       # tests forecasts forward in time and measures their error (Stage 4)
 ├── pipeline/baselines.py      # two simple forecasts a model has to beat (Stage 4)
+├── pipeline/models.py         # forecasts that learn: linear regression (Stage 4)
 ├── pipeline/forecast.py       # compares the forecasts on joined_monthly (Stage 4)
 ├── pipeline/db.py             # connects to Postgres and creates the tables (Stage 3)
 ├── pipeline/load.py           # incremental load: watermark, lookback, upsert (Stage 3)

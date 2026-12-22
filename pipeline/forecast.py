@@ -11,12 +11,15 @@ from psycopg import sql
 
 from pipeline.baselines import same_as_last, usual_change
 from pipeline.db import connect
-from pipeline.evaluate import mean_absolute_error, walk_forward
+from pipeline.evaluate import improvement, mean_absolute_error, walk_forward
+from pipeline.models import linear_regression
 
 # The same waits as the analysis after big rate moves (Stage 2).
 HORIZONS = [3, 6, 12, 24]
 
-METHODS = {"usual_change": usual_change, "same_as_last": same_as_last}
+BASELINES = {"usual_change": usual_change, "same_as_last": same_as_last}
+MODELS = {"linear_regression": linear_regression}
+METHODS = {**BASELINES, **MODELS}
 
 
 def load_joined(conn: psycopg.Connection, schema: str = "analytics") -> pd.DataFrame:
@@ -46,12 +49,24 @@ def score_table(table: pd.DataFrame, methods: dict = METHODS, horizons=HORIZONS,
     return pd.DataFrame(scores).set_index("months_ahead")
 
 
+def improvements(scores: pd.DataFrame, models=MODELS, baselines=BASELINES) -> pd.DataFrame:
+    """Return, per horizon, how many percent each model beats the best baseline of that horizon."""
+    best = scores[list(baselines)].min(axis=1)
+    return pd.DataFrame(
+        {name: [improvement(best[months], scores.loc[months, name]) for months in scores.index] for name in models},
+        index=scores.index,
+    )
+
+
 def main() -> None:
     with connect() as conn:
         table = load_joined(conn)
     print(f"{len(table)} months, {table['date'].min():%Y-%m} to {table['date'].max():%Y-%m}")
     print("Mean absolute error in percentage points (lower is better):")
-    print(score_table(table).round(2).to_string())
+    scores = score_table(table)
+    print(scores.round(2).to_string())
+    print("Error compared with the best baseline, in % (above 0: the model is better):")
+    print(improvements(scores).round(0).to_string())
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from pipeline.baselines import same_as_last, usual_change
-from pipeline.evaluate import mean_absolute_error, walk_forward
+from pipeline.evaluate import improvement, mean_absolute_error, walk_forward
 
 
 def monthly(prices):
@@ -90,3 +90,12 @@ def test_a_perfect_forecast_has_no_error():
 def test_nothing_to_compare_or_different_lengths_are_refused(actual, predicted):
     with pytest.raises(ValueError, match="same number of values"):
         mean_absolute_error(actual, predicted)
+
+
+def test_a_smaller_error_than_the_baseline_is_an_improvement():
+    # From 4 to 3 the error shrinks by 1, and 1 is 25 % of 4.
+    assert improvement(baseline_error=4.0, model_error=3.0) == pytest.approx(25.0)
+
+
+def test_a_larger_error_is_a_negative_improvement():
+    assert improvement(baseline_error=4.0, model_error=5.0) == pytest.approx(-25.0)
