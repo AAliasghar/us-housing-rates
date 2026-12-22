@@ -7,18 +7,19 @@ Run it from the project folder, with Postgres running and the dbt models built:
 
 import pandas as pd
 import psycopg
+from joblib import Parallel, delayed
 from psycopg import sql
 
 from pipeline.baselines import same_as_last, usual_change
 from pipeline.db import connect
 from pipeline.evaluate import improvement, mean_absolute_error, walk_forward
-from pipeline.models import linear_regression
+from pipeline.models import gradient_boosting, linear_regression
 
 # The same waits as the analysis after big rate moves (Stage 2).
 HORIZONS = [3, 6, 12, 24]
 
 BASELINES = {"usual_change": usual_change, "same_as_last": same_as_last}
-MODELS = {"linear_regression": linear_regression}
+MODELS = {"linear_regression": linear_regression, "gradient_boosting": gradient_boosting}
 METHODS = {**BASELINES, **MODELS}
 
 
@@ -32,20 +33,25 @@ def load_joined(conn: psycopg.Connection, schema: str = "analytics") -> pd.DataF
     return table.astype({"house_prices": float, "mortgage_rate": float})
 
 
-def score_table(table: pd.DataFrame, methods: dict = METHODS, horizons=HORIZONS, **options) -> pd.DataFrame:
+def score_horizon(table: pd.DataFrame, methods: dict, horizon: int, **options) -> dict:
+    """Return the number of forecasts for one horizon, and each method's mean absolute error."""
+    row = {"months_ahead": horizon}
+    for name, predict in methods.items():
+        results = walk_forward(table, predict, horizon, **options)
+        row["forecasts"] = len(results)
+        row[name] = mean_absolute_error(results["actual"], results["predicted"])
+    return row
+
+
+def score_table(
+    table: pd.DataFrame, methods: dict = METHODS, horizons=HORIZONS, jobs: int = 1, **options
+) -> pd.DataFrame:
     """Return one row per horizon: the number of forecasts, and each method's mean absolute error.
 
     Every method is scored on the same months, so the errors in a row can be compared.
-    `options` are passed on to walk_forward.
+    `jobs` horizons are scored at the same time; `options` are passed on to walk_forward.
     """
-    scores = []
-    for horizon in horizons:
-        row = {"months_ahead": horizon}
-        for name, predict in methods.items():
-            results = walk_forward(table, predict, horizon, **options)
-            row["forecasts"] = len(results)
-            row[name] = mean_absolute_error(results["actual"], results["predicted"])
-        scores.append(row)
+    scores = Parallel(n_jobs=jobs)(delayed(score_horizon)(table, methods, h, **options) for h in horizons)
     return pd.DataFrame(scores).set_index("months_ahead")
 
 
@@ -63,7 +69,8 @@ def main() -> None:
         table = load_joined(conn)
     print(f"{len(table)} months, {table['date'].min():%Y-%m} to {table['date'].max():%Y-%m}")
     print("Mean absolute error in percentage points (lower is better):")
-    scores = score_table(table)
+    # The models are trained again for every month, which takes about a minute one by one.
+    scores = score_table(table, jobs=len(HORIZONS))
     print(scores.round(2).to_string())
     print("Error compared with the best baseline, in % (above 0: the model is better):")
     print(improvements(scores).round(0).to_string())

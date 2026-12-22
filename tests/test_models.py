@@ -1,11 +1,12 @@
-"""Tests for the model inputs and the linear regression, on small made-up tables."""
+"""Tests for the model inputs and the two models, on small made-up tables."""
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from pipeline.change import change_ahead
 from pipeline.evaluate import walk_forward
-from pipeline.models import linear_regression, make_features
+from pipeline.models import gradient_boosting, linear_regression, make_features
 
 
 def monthly(prices, rates):
@@ -53,13 +54,37 @@ def test_linear_regression_finds_a_rule_that_is_really_there():
     assert results["predicted"].tolist() == pytest.approx(results["actual"].tolist(), abs=1e-6)
 
 
-def test_changing_the_future_never_changes_a_forecast():
+def test_gradient_boosting_learns_a_step_that_a_straight_line_cannot_follow():
+    # Prices rise by 2 % after a month with a rate below 6, and by 0 % otherwise.
+    rates = 6 + 2 * np.sin(np.arange(120) * 0.7)
+    prices = [100.0]
+    for rate in rates[:-1]:
+        prices.append(prices[-1] * (1.02 if rate < 6 else 1.0))
+    table = monthly(prices, rates)
+
+    errors = {}
+    for predict in (gradient_boosting, linear_regression):
+        results = walk_forward(table, predict, horizon=1, min_past=80)
+        errors[predict] = (results["actual"] - results["predicted"]).abs().mean()
+
+    assert errors[gradient_boosting] < errors[linear_regression] / 5
+
+
+def test_gradient_boosting_gives_the_same_forecast_every_time():
+    table = random_table()
+    past_changes = change_ahead(table["house_prices"], 3).iloc[:-3]
+
+    assert gradient_boosting(table, past_changes) == gradient_boosting(table, past_changes)
+
+
+@pytest.mark.parametrize("predict", [linear_regression, gradient_boosting])
+def test_changing_the_future_never_changes_a_forecast(predict):
     table = random_table()
     changed = table.copy()
     changed.loc[60:, ["house_prices", "mortgage_rate"]] = [500.0, 20.0]
 
-    before = walk_forward(table, linear_regression, horizon=3, min_past=30)
-    after = walk_forward(changed, linear_regression, horizon=3, min_past=30)
+    before = walk_forward(table, predict, horizon=3, min_past=30)
+    after = walk_forward(changed, predict, horizon=3, min_past=30)
 
     known = before["date"] < table["date"].iloc[60]
     assert known.sum() == 28
