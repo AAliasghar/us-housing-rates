@@ -5,11 +5,28 @@
 
 When US mortgage rates move, how long until house prices follow? And can a simple model forecast price changes better than a plain baseline?
 
-> **Status: Stages 1 to 4 of 5 done.** The data is downloaded, cleaned and joined by month (Stage 1), house price changes after big rate moves are measured (Stage 2), and the whole pipeline runs every week: Postgres, dbt with data tests, Airflow, and CI (Stage 3). Two models were tested forward in time, and neither beats a simple baseline (Stage 4).
+> **Status: version 1 is complete.** The code downloads and joins the data (Stage 1), measures house price changes after big rate moves (Stage 2), loads and tests everything in a scheduled pipeline with Postgres, dbt, Airflow and CI (Stage 3), and tests two models against simple baselines (Stage 4). The results and their limits are below (Stage 5).
+
+## Results in short
+
+Data: 429 months, January 1991 to September 2026.
+
+**1. When mortgage rates move, how long until house prices follow?** There is no fixed delay in this data, and prices usually did not fall at all. After each of the 6 big rate rises since 1991, prices were still higher 12 months later. They only grew more slowly: 4.0 % in the median, against 5.0 % in a typical month. The difference shows from about 6 months on. Only one of the 6 rises (June 2006) was followed by lower prices 2 years later. [Details](#rate-moves-and-house-prices-stage-2)
+
+**2. Can a simple model forecast price changes better than a plain baseline?** Not with these inputs. The rule "the next months will be like the last ones" beats a linear regression and a gradient boosting model at 3, 6, 12 and 24 months ahead. [Details](#forecast-test-stage-4)
+
+**The most important limits:**
+
+- **Patterns, not causes.** Other things move rates and prices at the same time.
+- **Few cases.** 6 big rises are examples, not proof.
+- **National data only.** One index for the whole US hides large differences between regions.
+- **Today's numbers.** The analysis uses the current, revised data, not the values first published at the time.
+
+This is a data engineering and analysis project, not financial or home-buying advice.
 
 ## How it works
 
-A Python loader downloads the weekly mortgage rate and the monthly house price index from the FRED API and upserts them into Postgres, re-reading the last 12 months on every run so that FRED's revisions are picked up. dbt then checks every value against a rule per series, sets aside the ones that fail in a quarantine table with the reason, and builds a monthly table that joins prices and rates, with tests on the data at each step. Airflow runs both steps every Friday morning with retries, Docker makes the setup the same on every machine, and CI runs all tests, including the DAG tests inside the Airflow image, on every pull request.
+A Python loader downloads the weekly mortgage rate and the monthly house price index from the FRED API and upserts them into Postgres, re-reading the last 12 months on every run so that FRED's revisions are picked up. dbt then checks every value against a rule per series, sets aside the ones that fail in a quarantine table with the reason, and builds a monthly table that joins prices and rates, with tests on the data at each step. Airflow is set up to run both steps every Friday morning, with retries, while its containers are running; Docker makes the setup the same on every machine; and CI runs all tests, including the DAG tests inside the Airflow image, on every pull request.
 
 ```mermaid
 flowchart LR
@@ -20,7 +37,7 @@ flowchart LR
     CHK -->|"failed a rule"| Q[("quarantine_fred_observations")]
     CHK -->|"passed"| MON["int_observations_monthly"]
     MON --> J[("joined_monthly")]
-    J --> NEXT["Stage 4: model"]
+    J --> NEXT["pipeline.results and<br/>pipeline.forecast"]
     AF{{"Airflow, Fridays 06:00 New York"}} -.->|"1. load_raw"| RAW
     AF -.->|"2. dbt_build"| CHK
 ```
@@ -42,7 +59,7 @@ cp .env.example .env    # then edit .env: FRED_API_KEY=<your key>
 | House prices          | [`HPIPONM226S`](https://fred.stlouisfed.org/series/HPIPONM226S)   | Monthly   |
 | 30-year mortgage rate | [`MORTGAGE30US`](https://fred.stlouisfed.org/series/MORTGAGE30US) | Weekly    |
 
-More inputs are planned, such as unemployment, inflation, housing supply and credit conditions.
+House prices come from the U.S. Federal Housing Finance Agency (public domain). The mortgage rate comes from Freddie Mac's Primary Mortgage Market Survey and is copyrighted by Freddie Mac, which is one more reason why this repo contains no raw data.
 
 ## Use it
 
@@ -50,7 +67,7 @@ Build the joined table with one command, from the project folder:
 
 ```bash
 python -m pipeline.build
-# Saved 428 months (1991-01 to 2026-08) to data/joined.csv   (run on 2026-11-14)
+# Saved 429 months (1991-01 to 2026-09) to data/joined.csv   (run on 2026-12-23)
 ```
 
 Or step by step in Python:
@@ -70,7 +87,7 @@ joined = join_series({"house_prices": house_prices, "mortgage_rate": monthly})
 
 `to_monthly` matches FRED's own monthly averages of `MORTGAGE30US` to the cent (checked 2026-11-11), in all 667 complete months up to October 2026. FRED leaves a month that is not over yet blank; `to_monthly` gives it a value, and `observations` shows how many weeks it is built from so far.
 
-## Results so far (Stage 2)
+## Rate moves and house prices (Stage 2)
 
 **Question:** after a big move in mortgage rates, how did house prices change 3, 6, 12 and 24 months later?
 
@@ -78,15 +95,15 @@ joined = join_series({"house_prices": house_prices, "mortgage_rate": monthly})
 
 That gives **6 big rises** (1994-05, 1999-08, 2004-06, 2006-06, 2013-12, 2022-03) and **11 big falls** (1992-01 to 2024-09).
 
-Median % change in house prices after the move (run on 2026-11-19, data to 2026-08):
+Median % change in house prices after the move (run on 2026-12-23, data to 2026-09):
 
 |                                                | 3 months | 6 months | 12 months | 24 months |
 | ---------------------------------------------- | -------- | -------- | --------- | --------- |
 | After a big rise (6 events)                    | 1.2      | 1.9      | 4.0       | 10.1      |
-| After a big fall (11 events; 10 for 24 months) | 1.3      | 2.8      | 6.0       | 13.1      |
+| After a big fall (11 events)                   | 1.3      | 2.8      | 5.9       | 13.1      |
 | Any month, for comparison (about 400)          | 1.2      | 2.4      | 5.0       | 11.1      |
 
-**What it shows:** house prices kept rising after big rate rises, but more slowly than usual (+4.0 % over 12 months against +5.0 % in a typical month). After big falls they rose a little faster (+6.0 %).
+**What it shows:** house prices kept rising after big rate rises, but more slowly than usual (+4.0 % over 12 months against +5.0 % in a typical month). After big falls they rose a little faster (+5.9 %).
 
 **What it does not show:**
 
@@ -94,17 +111,10 @@ Median % change in house prices after the move (run on 2026-11-19, data to 2026-
 - **Certainty.** 6 rises and 11 falls are examples, not proof. One unusual event changes the median.
 - **Prices in dollars.** `HPIPONM226S` is an index (1991-01 = 100), so only % changes are meaningful.
 
-To reproduce, after `python -m pipeline.build`:
+To reproduce, after `python -m pipeline.load` and `python -m pipeline.dbt_runner build`:
 
-```python
-from pipeline.store import load_table
-from pipeline.events import big_moves
-from pipeline.after_events import changes_after
-
-table = load_table("data/joined.csv")
-rises = big_moves(table["mortgage_rate"], points=1.0)     # points=-1.0 for falls
-after = changes_after(table["house_prices"], rises, [3, 6, 12, 24])
-after.median()
+```bash
+python -m pipeline.results
 ```
 
 ## Forecast test (Stage 4)
@@ -219,7 +229,7 @@ raw.fred_observations              written by pipeline.load
 
 ## Weekly schedule with Airflow
 
-[Apache Airflow](https://airflow.apache.org/) 3.3 runs the pipeline every Friday at 06:00 New York time, the morning after FRED publishes the weekly mortgage rate. The DAG `housing_weekly` has two tasks: `load_raw` (the incremental load) then `dbt_build` (models and tests). Each task is retried twice, 5 minutes apart.
+[Apache Airflow](https://airflow.apache.org/) 3.3 runs the pipeline every Friday at 06:00 New York time while its containers are up, the morning after FRED publishes the weekly mortgage rate. The DAG `housing_weekly` has two tasks: `load_raw` (the incremental load) then `dbt_build` (models and tests). Each task is retried twice, 5 minutes apart.
 
 ```bash
 docker compose --profile airflow up -d --build   # Postgres + Airflow; first build downloads ~1.5 GB
@@ -255,6 +265,7 @@ us-housing-rates/
 ├── pipeline/baselines.py      # two simple forecasts a model has to beat (Stage 4)
 ├── pipeline/models.py         # forecasts that learn: linear regression, gradient boosting (Stage 4)
 ├── pipeline/explain.py        # SHAP: how much each input moves a forecast (Stage 4)
+├── pipeline/results.py        # the table of price changes after big rate moves (Stage 5)
 ├── pipeline/forecast.py       # compares the forecasts on joined_monthly (Stage 4)
 ├── pipeline/db.py             # connects to Postgres and creates the tables (Stage 3)
 ├── pipeline/load.py           # incremental load: watermark, lookback, upsert (Stage 3)
@@ -274,7 +285,7 @@ us-housing-rates/
 - [x] Stage 2: lag analysis: how prices change 3, 6, 12 and 24 months after a big move in rates
 - [x] Stage 3: pipeline with Postgres, Airflow and dbt, and CI
 - [x] Stage 4: machine learning: a baseline, linear regression and gradient boosting, tested forward in time
-- [ ] Stage 5: results and their limits
+- [x] Stage 5: results and their limits
 
 ## License
 
