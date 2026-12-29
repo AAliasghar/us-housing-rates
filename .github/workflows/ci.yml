@@ -80,3 +80,35 @@ jobs:
           --env PYTHONDONTWRITEBYTECODE=1
           us-housing-rates-airflow:ci
           python -m pytest tests/test_dag.py tests/test_schedule.py -v -p no:cacheprovider
+
+  # The page in web/. Its data file is part of the repo, so this job needs no database.
+  website:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # npm ci installs exactly the versions in package-lock.json.
+      - name: Install libraries
+        working-directory: web
+        run: npm ci
+
+      - name: Check the types
+        working-directory: web
+        run: npm run check
+
+      - name: Run the tests of the page
+        working-directory: web
+        run: npm test
+
+      - name: Build the page
+        working-directory: web
+        run: npm run build

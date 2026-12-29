@@ -17,3 +17,10 @@ models:
           - not_null
       - name: observations
         description: How many non-blank values the average is built from.
+
+  - name: int_metro_price_growth
+    description: Newest house price index divided by the average of each full year, per metro area.
+    columns:
+      - name: metro_code
+        data_tests:
+          - not_null

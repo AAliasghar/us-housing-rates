@@ -1,3 +1,12 @@
 models:
   - name: stg_fred_observations
     description: One row per series and date, read from the raw table.
+
+  - name: stg_metro_prices
+    description: House price index per metro area and quarter, without the blank quarters.
+
+  - name: stg_metro_estimates
+    description: One row per metro area and survey year, with home value, income and rent.
+
+  - name: stg_district_estimates
+    description: One row per district and survey year, with home value and income.

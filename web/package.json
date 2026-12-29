@@ -1,0 +1,35 @@
+{
+  "name": "us-housing-rates-web",
+  "private": true,
+  "version": "2.0.0",
+  "description": "The metro affordability page. The build goes to ../site.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "theme": "npx --yes @astryxdesign/cli@0.7.35 theme build src/theme/housingTheme.ts",
+    "map": "node scripts/build-map.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.35",
+    "@astryxdesign/theme-neutral": "0.7.35",
+    "@stylexjs/stylex": "0.19.2",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

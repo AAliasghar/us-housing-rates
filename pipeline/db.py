@@ -5,7 +5,8 @@ from pathlib import Path
 
 import psycopg
 
-SCHEMA_FILE = Path(__file__).resolve().parent.parent / "sql" / "raw_fred_observations.sql"
+SQL_FOLDER = Path(__file__).resolve().parent.parent / "sql"
+SCHEMA_FILES = [SQL_FOLDER / "raw_fred_observations.sql", SQL_FOLDER / "raw_metro.sql"]
 
 # Local defaults match docker-compose.yml. Any standard PG* variable that is set overrides them,
 # so CI and Airflow can point the same code at another database without code changes.
@@ -26,5 +27,6 @@ def connect(**options) -> psycopg.Connection:
 
 
 def create_tables(conn: psycopg.Connection) -> None:
-    """Create the raw schema and table if they do not exist yet. Safe to run every time."""
-    conn.execute(SCHEMA_FILE.read_text(encoding="utf-8"))
+    """Create the raw schema and tables if they do not exist yet. Safe to run every time."""
+    for schema_file in SCHEMA_FILES:
+        conn.execute(schema_file.read_text(encoding="utf-8"))

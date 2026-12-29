@@ -9,3 +9,16 @@ seeds:
         data_tests:
           - unique
           - not_null
+
+  - name: district_metros
+    description: >
+      Which metro area each Census district belongs to: the one that holds at least half of its
+      land. Written by npm run map in web/. Districts in the countryside are not listed.
+    columns:
+      - name: district_code
+        data_tests:
+          - unique
+          - not_null
+      - name: metro_code
+        data_tests:
+          - not_null

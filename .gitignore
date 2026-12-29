@@ -2,7 +2,7 @@
 __pycache__/
 .pytest_cache/
 .env
-data/
+/data/
 
 # dbt build output and local state
 dbt/target/
@@ -10,3 +10,10 @@ dbt/logs/
 dbt/dbt_packages/
 dbt/.user.yml
 logs/
+
+# The page: installed packages and the finished build
+node_modules/
+/site/
+
+# The newest mortgage rate, from FRED: not public domain, so it stays on this computer
+/web/public/data/rate.json

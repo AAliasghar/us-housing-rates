@@ -33,3 +33,8 @@ seeds:
         min_value: numeric
         max_value: numeric
         description: text
+    district_metros:
+      # Codes are text: as numbers they would lose a zero at the start.
+      +column_types:
+        district_code: text
+        metro_code: text

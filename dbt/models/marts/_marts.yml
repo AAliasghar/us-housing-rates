@@ -23,3 +23,56 @@ models:
       - name: failed_rule
         data_tests:
           - not_null
+
+  - name: metro_affordability
+    description: What a typical home costs and a typical household earns, one row per metro area.
+    columns:
+      - name: metro_code
+        data_tests:
+          - unique
+          - not_null
+      - name: home_price
+        description: Census home value, moved to the newest quarter with FHFA's index. In dollars.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                # Census writes values above its limit as 3,000,001, which is not a real value.
+                min_value: 10000
+                max_value: 3000000
+      - name: household_income
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: 10000
+                max_value: 500000
+      - name: price_growth
+        description: Prices now, divided by the average of the survey year.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0.5
+                max_value: 2
+
+  - name: district_affordability
+    description: Home value and income per district of a metro area, both from the survey year.
+    columns:
+      - name: district_code
+        data_tests:
+          - unique
+          - not_null
+      - name: home_value
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: 10000
+                max_value: 3000000
+      - name: household_income
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: 10000
+                max_value: 250000

@@ -20,3 +20,31 @@ sources:
           - name: date
             data_tests:
               - not_null
+
+      - name: fhfa_metro_prices
+        description: House price index per metro area and quarter, written by python -m pipeline.load_metro.
+        columns:
+          - name: price_index
+            data_tests:
+              - value_between:
+                  arguments:
+                    min_value: 0
+                    max_value: 10000
+
+      - name: acs_metro_estimates
+        description: Census estimates per metro area, year and measure, written by python -m pipeline.load_metro.
+        columns:
+          - name: measure
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ["home_value", "household_income", "rent"]
+
+      - name: acs_district_estimates
+        description: Census estimates per district, year and measure, written by python -m pipeline.load_metro.
+        columns:
+          - name: measure
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ["home_value", "household_income", "rent"]

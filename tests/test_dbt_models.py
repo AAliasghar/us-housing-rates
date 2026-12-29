@@ -1,19 +1,14 @@
 """Integration tests for the dbt project: a real dbt build against a real Postgres.
 
-dbt runs in its own connection, so it cannot see rows inside a test's open transaction.
-These tests therefore commit a small known data set into two throwaway schemas, build into
-them, and drop both schemas at the end. The real raw and analytics schemas are never touched.
+They build a small known data set in the throwaway schemas from conftest.py.
 """
 
-import os
-import uuid
 from datetime import date
 
 import pandas as pd
 import psycopg
 import pytest
 
-from pipeline.db import connect, create_tables
 from pipeline.dbt_runner import dbt_args, run_dbt
 from pipeline.transform import join_series, to_monthly
 
@@ -42,44 +37,21 @@ BAD_ROWS = [
 ]
 
 
-def _open_connection() -> psycopg.Connection:
-    try:
-        return connect(connect_timeout=3, autocommit=True)
-    except psycopg.OperationalError as error:
-        if os.environ.get("CI"):
-            pytest.fail(f"Postgres not reachable in CI: {error}")
-        pytest.skip(f"Postgres not reachable: {error}")
-
-
 @pytest.fixture(scope="module")
-def built():
-    """Load the data set into throwaway schemas, run dbt build, and yield (conn, schema)."""
-    conn = _open_connection()
-    suffix = uuid.uuid4().hex[:8]
-    raw_schema, schema = f"test_raw_{suffix}", f"test_analytics_{suffix}"
-    try:
-        create_tables(conn)
-        conn.execute(f"CREATE SCHEMA {raw_schema}")
-        conn.execute(f"CREATE TABLE {raw_schema}.fred_observations (LIKE raw.fred_observations INCLUDING ALL)")
-        rows = (
-            [("HPIPONM226S", day, value) for day, value in HOUSE_PRICES]
-            + [("MORTGAGE30US", day, value) for day, value in MORTGAGE_RATE]
-            + [(series_id, day, value) for series_id, day, value, _ in BAD_ROWS]
+def built(throwaway_schemas):
+    """Load the data set into the throwaway schemas, run dbt build, and yield (conn, schema)."""
+    conn, raw_schema, schema = throwaway_schemas
+    rows = (
+        [("HPIPONM226S", day, value) for day, value in HOUSE_PRICES]
+        + [("MORTGAGE30US", day, value) for day, value in MORTGAGE_RATE]
+        + [(series_id, day, value) for series_id, day, value, _ in BAD_ROWS]
+    )
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            f"INSERT INTO {raw_schema}.fred_observations (series_id, date, value) VALUES (%s, %s, %s)", rows
         )
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                f"INSERT INTO {raw_schema}.fred_observations (series_id, date, value) VALUES (%s, %s, %s)", rows
-            )
-
-        with pytest.MonkeyPatch.context() as env:
-            env.setenv("DBT_RAW_SCHEMA", raw_schema)
-            env.setenv("DBT_SCHEMA", schema)
-            run_dbt(dbt_args("build"))
-        yield conn, schema
-    finally:
-        conn.execute(f"DROP SCHEMA IF EXISTS {raw_schema} CASCADE")
-        conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-        conn.close()
+    run_dbt(dbt_args("build"))
+    yield conn, schema
 
 
 def _query(conn: psycopg.Connection, sql: str) -> list[tuple]:
